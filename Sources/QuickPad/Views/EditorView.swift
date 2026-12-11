@@ -27,6 +27,13 @@ public final class EditorView: ThemeBackgroundView, NSTextViewDelegate, FindBarD
     private var highlightWorkItem: DispatchWorkItem?
     private var suppressChangeNotification = false
 
+    var showsLineNumbers = true {
+        didSet {
+            gutterView.isHidden = !showsLineNumbers
+            updateGutterLayout()
+        }
+    }
+
     public var isLineWrappingEnabled: Bool = true {
         didSet {
             configureLineWrapping()
@@ -62,13 +69,18 @@ public final class EditorView: ThemeBackgroundView, NSTextViewDelegate, FindBarD
         textView.font = Theme.editorFont
         textView.textColor = Theme.foreground
         textView.backgroundColor = Theme.background
-        textView.insertionPointColor = Theme.foreground
+        textView.insertionPointColor = Theme.signalOrange
+        textView.textContainerInset = NSSize(width: 11, height: 12)
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.minimumLineHeight = 20
+        textView.defaultParagraphStyle = paragraphStyle
         textView.selectedTextAttributes = [
             .backgroundColor: Theme.selection
         ]
         textView.typingAttributes = [
             .font: Theme.editorFont,
-            .foregroundColor: Theme.foreground
+            .foregroundColor: Theme.foreground,
+            .paragraphStyle: paragraphStyle
         ]
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
@@ -78,7 +90,7 @@ public final class EditorView: ThemeBackgroundView, NSTextViewDelegate, FindBarD
 
         // 2. Line Number Gutter
         gutterView = LineNumberGutterView(textView: textView)
-        gutterView.frame = NSRect(x: 0, y: 0, width: 45, height: bounds.height)
+        gutterView.frame = NSRect(x: 0, y: 0, width: LineNumberGutterView.minimumWidth, height: bounds.height)
         gutterView.autoresizingMask = [.height]
 
         // Listen for scroll and frame notifications to redraw gutter
@@ -138,8 +150,7 @@ public final class EditorView: ThemeBackgroundView, NSTextViewDelegate, FindBarD
     }
 
     private func updateGutterLayout() {
-        gutterView.updateWidth()
-        let gutterWidth = gutterView.frame.width
+        let gutterWidth = showsLineNumbers ? gutterView.requiredWidth : 0
         let topInset: CGFloat = (findBarView.isHidden ? 0 : findBarView.preferredHeight) + (goToLineView.isHidden ? 0 : 36)
 
         gutterView.frame = NSRect(x: 0, y: topInset, width: gutterWidth, height: max(0, bounds.height - topInset))
@@ -190,7 +201,9 @@ public final class EditorView: ThemeBackgroundView, NSTextViewDelegate, FindBarD
     }
 
     @objc private func textViewFrameDidChange() {
-        gutterView.updateWidth()
+        if showsLineNumbers && gutterView.frame.width != gutterView.requiredWidth {
+            updateGutterLayout()
+        }
         gutterView.needsDisplay = true
     }
 
@@ -199,7 +212,9 @@ public final class EditorView: ThemeBackgroundView, NSTextViewDelegate, FindBarD
     public func textDidChange(_ notification: Notification) {
         guard !suppressChangeNotification else { return }
         document?.content = textView.string
-        gutterView.updateWidth()
+        if showsLineNumbers && gutterView.frame.width != gutterView.requiredWidth {
+            updateGutterLayout()
+        }
         gutterView.needsDisplay = true
         triggerHighlight(full: false)
         updateCursorStats()

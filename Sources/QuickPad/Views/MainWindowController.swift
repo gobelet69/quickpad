@@ -5,6 +5,14 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
     public private(set) var splitVC: EditorSplitViewController!
     public private(set) var statusBar: StatusBarView!
 
+    private var editorToolbar: EditorToolbar!
+    private let documentSidebar = DocumentSidebar()
+    private var sidebarItem: NSSplitViewItem!
+    private var editorTopInset: NSLayoutConstraint!
+    private var settingsWindow: NSWindow?
+    private var lineNumbersSetting: NSButton?
+    private var wordWrapSetting: NSButton?
+
     private var recoveryUnavailable = false
     private var sessionReady = false
     public private(set) var documents: [Document] = []
@@ -23,6 +31,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
             defer: false
         )
         window.title = "QuickPad"
+        window.titlebarSeparatorStyle = .line
         window.minSize = NSSize(width: 580, height: 380)
         window.backgroundColor = Theme.background
         window.isReleasedWhenClosed = false
@@ -48,32 +57,64 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
 
     private func setupLayout() {
         guard let window = window else { return }
-        let contentView = ThemeBackgroundView(frame: window.contentRect(forFrameRect: window.frame))
+        let contentView = ThemeBackgroundView(frame: NSRect(origin: .zero, size: window.contentLayoutRect.size))
         contentView.wantsLayer = true
-        contentView.layer?.backgroundColor = Theme.background.cgColor
-        window.contentView = contentView
 
-        // 1. Tab Bar (height 34)
-        tabBar = TabBarView(frame: NSRect(x: 0, y: contentView.bounds.height - 34, width: contentView.bounds.width, height: 34))
-        tabBar.autoresizingMask = [.width, .minYMargin]
+        tabBar = TabBarView(frame: NSRect(x: 0, y: 0, width: contentView.bounds.width, height: TabBarView.height))
+        tabBar.translatesAutoresizingMaskIntoConstraints = false
         tabBar.delegate = self
         contentView.addSubview(tabBar)
 
-        // 2. Status Bar (height 26)
-        statusBar = StatusBarView(frame: NSRect(x: 0, y: 0, width: contentView.bounds.width, height: 26))
-        statusBar.autoresizingMask = [.width, .maxYMargin]
+        statusBar = StatusBarView(frame: NSRect(x: 0, y: 0, width: contentView.bounds.width, height: StatusBarView.height))
+        statusBar.translatesAutoresizingMaskIntoConstraints = false
         statusBar.delegate = self
         contentView.addSubview(statusBar)
 
-        // 3. Center Split VC
         splitVC = EditorSplitViewController()
-        splitVC.loadView()
-        splitVC.view.frame = NSRect(x: 0, y: 26, width: contentView.bounds.width, height: contentView.bounds.height - 60)
-        splitVC.view.autoresizingMask = [.width, .height]
+        splitVC.view.translatesAutoresizingMaskIntoConstraints = false
         splitVC.editorView.delegate = self
+        let defaults = UserDefaults.standard
+        splitVC.editorView.showsLineNumbers = defaults.object(forKey: "showsLineNumbers") as? Bool ?? true
+        splitVC.editorView.isLineWrappingEnabled = defaults.object(forKey: "wrapsLines") as? Bool ?? true
         contentView.addSubview(splitVC.view)
 
-        // Register drag & drop
+        editorTopInset = splitVC.view.topAnchor.constraint(equalTo: contentView.topAnchor, constant: TabBarView.height)
+        NSLayoutConstraint.activate([
+            tabBar.topAnchor.constraint(equalTo: contentView.topAnchor),
+            tabBar.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            tabBar.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            tabBar.heightAnchor.constraint(equalToConstant: TabBarView.height),
+            statusBar.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            statusBar.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            statusBar.heightAnchor.constraint(equalToConstant: StatusBarView.height),
+            editorTopInset,
+            splitVC.view.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            splitVC.view.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            splitVC.view.bottomAnchor.constraint(equalTo: statusBar.topAnchor)
+        ])
+
+        let editorPane = NSViewController()
+        editorPane.view = contentView
+        editorPane.addChild(splitVC)
+
+        let shell = NSSplitViewController()
+        shell.splitView.isVertical = true
+        shell.splitView.dividerStyle = .thin
+        sidebarItem = NSSplitViewItem(sidebarWithViewController: documentSidebar)
+        sidebarItem.minimumThickness = 180
+        sidebarItem.maximumThickness = 280
+        sidebarItem.holdingPriority = .defaultHigh
+        sidebarItem.canCollapseFromWindowResize = false
+        sidebarItem.preferredThicknessFraction = 0.23
+        sidebarItem.isCollapsed = true
+        documentSidebar.onSelect = { [weak self] index in self?.switchToDocument(at: index) }
+        shell.addSplitViewItem(sidebarItem)
+        shell.addSplitViewItem(NSSplitViewItem(viewController: editorPane))
+        window.contentViewController = shell
+
+        editorToolbar = EditorToolbar(editor: self)
+        editorToolbar.attach(to: window)
         window.registerForDraggedTypes([.fileURL])
 
         // Add initial empty untitled document if none exists
@@ -91,6 +132,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
         let doc = documents[index]
         splitVC.document = doc
         tabBar.update(documents: documents, activeIndex: activeIndex)
+        documentSidebar.update(documents: documents, activeIndex: activeIndex)
         updateWindowTitle()
         updateStatusBar()
         window?.makeFirstResponder(splitVC.editorView.textView)
@@ -98,12 +140,10 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
     }
 
     public func updateWindowTitle() {
-        guard let doc = currentDocument else {
-            window?.title = "QuickPad"
-            return
-        }
-        window?.title = "\(doc.title) — QuickPad"
-        window?.isDocumentEdited = doc.isModified
+        let title = currentDocument.map { "\($0.displayName) — QuickPad" } ?? "QuickPad"
+        let isEdited = currentDocument?.isModified ?? false
+        window?.title = title
+        window?.isDocumentEdited = isEdited
     }
 
     public func updateStatusBar() {
@@ -221,6 +261,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
                 try doc.save(to: url)
                 doc.recoveryDiskConflict = false
                 self.tabBar.update(documents: self.documents, activeIndex: self.activeIndex)
+                self.documentSidebar.update(documents: self.documents, activeIndex: self.activeIndex)
                 self.updateWindowTitle()
                 self.updateStatusBar()
                 self.splitVC.editorContentChanged()
@@ -324,6 +365,10 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
     }
 
     public func showFind() {
+        if currentDocument?.previewMode == .preview {
+            previewModeChanged(to: .split)
+            updateStatusBar()
+        }
         splitVC.editorView.showFind()
     }
 
@@ -332,7 +377,67 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
     }
 
     public func toggleWordWrap() {
-        splitVC.editorView.isLineWrappingEnabled.toggle()
+        let view = splitVC.editorView!
+        view.isLineWrappingEnabled.toggle()
+        UserDefaults.standard.set(view.isLineWrappingEnabled, forKey: "wrapsLines")
+        refreshEditorOptions()
+    }
+
+    @objc func toggleLineNumbers() {
+        let view = splitVC.editorView!
+        view.showsLineNumbers.toggle()
+        UserDefaults.standard.set(view.showsLineNumbers, forKey: "showsLineNumbers")
+        refreshEditorOptions()
+    }
+
+    func toggleDocumentSidebar() {
+        let showSidebar = sidebarItem.isCollapsed
+        sidebarItem.isCollapsed = !showSidebar
+        tabBar.isHidden = showSidebar
+        editorTopInset.constant = showSidebar ? 0 : TabBarView.height
+        if showSidebar {
+            documentSidebar.update(documents: documents, activeIndex: activeIndex)
+        }
+    }
+
+    @objc func showEditorSettings() {
+        if settingsWindow == nil {
+            let numbers = NSButton(checkboxWithTitle: "Show line numbers", target: self, action: #selector(toggleLineNumbers))
+            let wrap = NSButton(checkboxWithTitle: "Wrap long lines", target: self, action: #selector(wrapSettingChanged))
+            lineNumbersSetting = numbers
+            wordWrapSetting = wrap
+            let stack = NSStackView(views: [numbers, wrap])
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = 12
+            stack.translatesAutoresizingMaskIntoConstraints = false
+
+            let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 96),
+                                styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            panel.title = "QuickPad Settings"
+            panel.isReleasedWhenClosed = false
+            if let content = panel.contentView {
+                content.addSubview(stack)
+                NSLayoutConstraint.activate([
+                    stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+                    stack.centerYAnchor.constraint(equalTo: content.centerYAnchor)
+                ])
+            }
+            panel.center()
+            settingsWindow = panel
+        }
+        refreshEditorOptions()
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func wrapSettingChanged() {
+        toggleWordWrap()
+    }
+
+    private func refreshEditorOptions() {
+        editorToolbar.updateOptions()
+        lineNumbersSetting?.state = splitVC.editorView.showsLineNumbers ? .on : .off
+        wordWrapSetting?.state = splitVC.editorView.isLineWrappingEnabled ? .on : .off
     }
 
     // MARK: - NSWindowDelegate

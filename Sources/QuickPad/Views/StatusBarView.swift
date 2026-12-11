@@ -5,7 +5,8 @@ public protocol StatusBarDelegate: AnyObject {
 }
 
 public final class StatusBarView: ThemeBackgroundView {
-    public override var themeBackgroundColor: NSColor { Theme.gutterBackground }
+    static let height: CGFloat = 32
+    public override var themeBackgroundColor: NSColor { Theme.statusBackground }
     public weak var delegate: StatusBarDelegate?
 
     private var cursorLabel: NSTextField!
@@ -27,53 +28,48 @@ public final class StatusBarView: ThemeBackgroundView {
 
     private func setupUI() {
         wantsLayer = true
-        layer?.backgroundColor = Theme.gutterBackground.cgColor
 
-        // Left items: Cursor & stats
-        cursorLabel = NSTextField(labelWithString: "Ln 1, Col 1")
-        cursorLabel.font = Theme.uiSmallFont
-        cursorLabel.textColor = Theme.textMuted
-        cursorLabel.frame = NSRect(x: 14, y: 3, width: 140, height: 18)
-        addSubview(cursorLabel)
+        cursorLabel = telemetryLabel("Ln 1, Col 1")
+        statsLabel = telemetryLabel("")
+        let leftStack = NSStackView(views: [cursorLabel, statsLabel])
+        leftStack.spacing = 16
+        leftStack.setVisibilityPriority(.detachOnlyIfNecessary, for: statsLabel)
+        leftStack.alignment = .centerY
+        leftStack.translatesAutoresizingMaskIntoConstraints = false
+        statsLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        addSubview(leftStack)
 
-        statsLabel = NSTextField(labelWithString: "")
-        statsLabel.font = Theme.uiSmallFont
-        statsLabel.textColor = Theme.textMuted
-        statsLabel.frame = NSRect(x: 160, y: 3, width: 220, height: 18)
-        addSubview(statsLabel)
+        languageLabel = telemetryLabel("Plain Text")
+        encodingLabel = telemetryLabel("UTF-8")
+        lineEndingLabel = telemetryLabel("LF")
 
-        // Right items
-        let rightStack = NSStackView()
-        rightStack.orientation = .horizontal
-        rightStack.spacing = 16
+        previewSegment = NSSegmentedControl(labels: ["Source", "Split", "Preview"], trackingMode: .selectOne, target: self, action: #selector(segmentChanged))
+        previewSegment.selectedSegment = 0
+        previewSegment.controlSize = .small
+        previewSegment.setAccessibilityLabel("Editor View Mode")
+
+        let rightStack = NSStackView(views: [languageLabel, encodingLabel, lineEndingLabel, previewSegment])
+        rightStack.spacing = 12
+        rightStack.setCustomSpacing(16, after: lineEndingLabel)
         rightStack.alignment = .centerY
         rightStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(rightStack)
 
-        languageLabel = NSTextField(labelWithString: "Plain Text")
-        languageLabel.font = Theme.uiSmallFont
-        languageLabel.textColor = Theme.textMuted
-        rightStack.addArrangedSubview(languageLabel)
-
-        encodingLabel = NSTextField(labelWithString: "UTF-8")
-        encodingLabel.font = Theme.uiSmallFont
-        encodingLabel.textColor = Theme.textMuted
-        rightStack.addArrangedSubview(encodingLabel)
-
-        lineEndingLabel = NSTextField(labelWithString: "LF")
-        lineEndingLabel.font = Theme.uiSmallFont
-        lineEndingLabel.textColor = Theme.textMuted
-        rightStack.addArrangedSubview(lineEndingLabel)
-
-        previewSegment = NSSegmentedControl(labels: ["Source", "Split", "Preview"], trackingMode: .selectOne, target: self, action: #selector(segmentChanged))
-        previewSegment.selectedSegment = 0
-        previewSegment.font = Theme.uiSmallFont
-        rightStack.addArrangedSubview(previewSegment)
-
         NSLayoutConstraint.activate([
+            leftStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            leftStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            leftStack.trailingAnchor.constraint(lessThanOrEqualTo: rightStack.leadingAnchor, constant: -12),
             rightStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             rightStack.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
+    }
+
+    private func telemetryLabel(_ value: String) -> NSTextField {
+        let label = NSTextField(labelWithString: value)
+        label.font = Theme.gutterFont
+        label.textColor = Theme.textMuted
+        label.lineBreakMode = .byTruncatingTail
+        return label
     }
 
     public func update(document: Document, line: Int, col: Int, selectionLength: Int) {
@@ -91,15 +87,16 @@ public final class StatusBarView: ThemeBackgroundView {
         encodingLabel.stringValue = document.encodingName
         lineEndingLabel.stringValue = document.lineEnding.displayName
 
-        if document.language.hasPreview && !document.isBinary {
-            previewSegment.isEnabled = true
+        let supportsPreview = document.language.hasPreview && !document.isBinary
+        previewSegment.setEnabled(supportsPreview, forSegment: 1)
+        previewSegment.setEnabled(supportsPreview, forSegment: 2)
+        if supportsPreview {
             switch document.previewMode {
             case .source: previewSegment.selectedSegment = 0
             case .split: previewSegment.selectedSegment = 1
             case .preview: previewSegment.selectedSegment = 2
             }
         } else {
-            previewSegment.isEnabled = false
             previewSegment.selectedSegment = 0
         }
     }

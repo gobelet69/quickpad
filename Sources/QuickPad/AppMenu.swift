@@ -11,6 +11,8 @@ public enum AppMenu {
         appMenuItem.submenu = appMenu
 
         appMenu.addItem(NSMenuItem(title: "About QuickPad", action: #selector(AppDelegate.showAbout), keyEquivalent: ""))
+        appMenu.addItem(NSMenuItem(title: "Settings…", action: #selector(AppDelegate.showSettings), keyEquivalent: ","))
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(NSMenuItem(title: "Make QuickPad Default Text Editor…", action: #selector(AppDelegate.offerDefaultEditor), keyEquivalent: ""))
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(NSMenuItem(title: "Hide QuickPad", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
@@ -83,6 +85,8 @@ public enum AppMenu {
         viewMenu.addItem(toggleSplitItem)
 
         viewMenu.addItem(NSMenuItem.separator())
+        viewMenu.addItem(NSMenuItem(title: "Toggle Sidebar", action: #selector(AppDelegate.menuToggleSidebar), keyEquivalent: ""))
+        viewMenu.addItem(NSMenuItem(title: "Toggle Line Numbers", action: #selector(AppDelegate.menuToggleLineNumbers), keyEquivalent: ""))
         let toggleWordWrapItem = NSMenuItem(title: "Toggle Word Wrap", action: #selector(AppDelegate.menuToggleWordWrap), keyEquivalent: "w")
         toggleWordWrapItem.keyEquivalentModifierMask = [.command, .option]
         viewMenu.addItem(toggleWordWrapItem)

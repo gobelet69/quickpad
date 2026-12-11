@@ -40,6 +40,10 @@ import UniformTypeIdentifiers
         return wc.persistSession() ? .terminateNow : .terminateCancel
     }
 
+    @objc public func showSettings() {
+        ensureWindowController().showEditorSettings()
+    }
+
     @objc public func offerDefaultEditor() {
         let alert = NSAlert()
         alert.messageText = "Make QuickPad your default text editor?"
@@ -112,6 +116,14 @@ import UniformTypeIdentifiers
 
     @objc public func menuToggleSplitView() {
         windowController?.toggleSplitView()
+    }
+
+    @objc public func menuToggleSidebar() {
+        windowController?.toggleDocumentSidebar()
+    }
+
+    @objc public func menuToggleLineNumbers() {
+        windowController?.toggleLineNumbers()
     }
 
     @objc public func menuToggleWordWrap() {

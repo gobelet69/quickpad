@@ -7,6 +7,7 @@ public protocol TabBarDelegate: AnyObject {
 }
 
 public final class TabBarView: ThemeBackgroundView {
+    static let height: CGFloat = 32
     public override var themeBackgroundColor: NSColor { Theme.gutterBackground }
     public weak var delegate: TabBarDelegate?
 
@@ -14,7 +15,13 @@ public final class TabBarView: ThemeBackgroundView {
     private var tabsContainer: NSView!
     private var newTabButton: NSButton!
 
-    private var documents: [Document] = []
+    private struct Tab: Equatable {
+        let id: UUID
+        let title: String
+        let isModified: Bool
+    }
+
+    private var tabs: [Tab] = []
     private var activeIndex: Int = 0
 
     public override init(frame frameRect: NSRect) {
@@ -38,7 +45,7 @@ public final class TabBarView: ThemeBackgroundView {
         newTabButton.bezelStyle = .inline
         newTabButton.isBordered = false
         newTabButton.font = NSFont.systemFont(ofSize: 14, weight: .medium)
-        newTabButton.frame = NSRect(x: bounds.width - 32, y: 3, width: 28, height: 26)
+        newTabButton.frame = NSRect(x: bounds.width - 32, y: 4, width: 24, height: 24)
         newTabButton.autoresizingMask = [.minXMargin]
         addSubview(newTabButton)
 
@@ -55,7 +62,9 @@ public final class TabBarView: ThemeBackgroundView {
     }
 
     public func update(documents: [Document], activeIndex: Int) {
-        self.documents = documents
+        let tabs = documents.map { Tab(id: $0.id, title: $0.displayName, isModified: $0.isModified) }
+        guard self.tabs != tabs || self.activeIndex != activeIndex else { return }
+        self.tabs = tabs
         self.activeIndex = activeIndex
         rebuildTabs()
     }
@@ -64,22 +73,18 @@ public final class TabBarView: ThemeBackgroundView {
         tabsContainer.subviews.removeAll()
 
         var currentX: CGFloat = 8.0
-        let tabHeight: CGFloat = bounds.height - 4.0
-        let maxTabWidth: CGFloat = 180.0
-        let minTabWidth: CGFloat = 90.0
+        let tabHeight: CGFloat = bounds.height - 8
 
-        for (index, doc) in documents.enumerated() {
+        for (index, tab) in tabs.enumerated() {
             let isActive = index == activeIndex
-            let title = doc.displayName
-            let dirty = doc.isModified ? " •" : ""
-            let fullText = title + dirty
-
-            let titleWidth = (fullText as NSString).size(withAttributes: [.font: Theme.uiFont]).width
-            let tabWidth = min(maxTabWidth, max(minTabWidth, titleWidth + 40.0))
+            let titleWidth = (tab.title as NSString).size(withAttributes: [.font: Theme.uiBoldFont]).width
+            let extras: CGFloat = (tab.isModified || isActive) ? 56 : 40
+            let tabWidth = min(180, ceil(titleWidth) + extras)
 
             let tabView = TabItemView(
-                frame: NSRect(x: currentX, y: 2, width: tabWidth, height: tabHeight),
-                title: fullText,
+                frame: NSRect(x: currentX, y: 4, width: tabWidth, height: tabHeight),
+                title: tab.title,
+                isModified: tab.isModified,
                 isActive: isActive,
                 index: index
             )
@@ -122,9 +127,13 @@ private final class TabItemView: NSView {
 
     private let index: Int
     private let isActive: Bool
+    private let isModified: Bool
+    private var pointerInside = false
+    private var hoverTrackingArea: NSTrackingArea?
 
-    init(frame frameRect: NSRect, title: String, isActive: Bool, index: Int) {
+    init(frame frameRect: NSRect, title: String, isModified: Bool, isActive: Bool, index: Int) {
         self.isActive = isActive
+        self.isModified = isModified
         self.index = index
         super.init(frame: frameRect)
         self.wantsLayer = true
@@ -132,9 +141,9 @@ private final class TabItemView: NSView {
         // either the close action or the selector in AppKit's exported AX tree.
         setAccessibilityElement(false)
         toolTip = title
-        self.layer?.cornerRadius = 5.0
+        self.layer?.cornerRadius = 6
         self.layer?.masksToBounds = true
-        self.layer?.backgroundColor = isActive ? Theme.surface.cgColor : NSColor.clear.cgColor
+        self.layer?.backgroundColor = isActive ? Theme.activeTab.cgColor : NSColor.clear.cgColor
 
         let selectButton = NSButton(title: title, target: self, action: #selector(selectClicked))
         selectButton.isBordered = false
@@ -146,21 +155,24 @@ private final class TabItemView: NSView {
             .foregroundColor: isActive ? Theme.foreground : Theme.textMuted
         ])
         selectButton.cell?.lineBreakMode = .byTruncatingTail
-        selectButton.frame = NSRect(x: 8, y: 0, width: frame.width - 34, height: frame.height)
+        let labelStart: CGFloat = (isActive || isModified) ? 24 : 12
+        selectButton.frame = NSRect(x: labelStart, y: 0, width: frame.width - labelStart - 24, height: frame.height)
         selectButton.setAccessibilityRole(.radioButton)
         selectButton.setAccessibilityLabel(title)
+        selectButton.setAccessibilityHelp(isModified ? "Unsaved changes" : nil)
         selectButton.setAccessibilityValue(NSNumber(value: isActive))
         addSubview(selectButton)
 
-        let closeName = "Close " + title.replacingOccurrences(of: " •", with: "")
+        let closeName = "Close " + title
         let closeBtn = NSButton(title: "", target: self, action: #selector(closeClicked))
         closeBtn.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: closeName)
         closeBtn.setAccessibilityLabel(closeName)
         closeBtn.toolTip = closeName
         closeBtn.bezelStyle = .inline
         closeBtn.isBordered = false
-        closeBtn.font = NSFont.systemFont(ofSize: 10, weight: .regular)
-        closeBtn.frame = NSRect(x: frame.width - 22, y: (frame.height - 18) / 2, width: 16, height: 16)
+        closeBtn.image = closeBtn.image?.withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
+        closeBtn.contentTintColor = Theme.textMuted
+        closeBtn.frame = NSRect(x: frame.width - 24, y: 0, width: 24, height: frame.height)
         addSubview(closeBtn)
     }
 
@@ -170,8 +182,39 @@ private final class TabItemView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        refreshBackground()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refreshBackground()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverTrackingArea {
+            removeTrackingArea(hoverTrackingArea)
+        }
+        let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .mouseEnteredAndExited, .activeInKeyWindow],
+                                  owner: self, userInfo: nil)
+        hoverTrackingArea = area
+        addTrackingArea(area)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        pointerInside = true
+        refreshBackground()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        pointerInside = false
+        refreshBackground()
+    }
+
+    private func refreshBackground() {
+        let background = isActive ? Theme.activeTab : pointerInside ? Theme.tabHover : .clear
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = isActive ? Theme.surface.cgColor : NSColor.clear.cgColor
+            layer?.backgroundColor = background.cgColor
         }
         needsDisplay = true
     }
@@ -188,9 +231,14 @@ private final class TabItemView: NSView {
         super.draw(dirtyRect)
         if isActive {
             Theme.border.setStroke()
-            let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5.0, yRadius: 5.0)
+            let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
             path.lineWidth = 1.0
             path.stroke()
+        }
+
+        if isActive || isModified {
+            (isModified ? Theme.signalOrange : Theme.activeIndicator).setFill()
+            NSBezierPath(ovalIn: NSRect(x: 12, y: bounds.midY - 3, width: 6, height: 6)).fill()
         }
     }
 }

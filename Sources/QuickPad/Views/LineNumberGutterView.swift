@@ -3,7 +3,14 @@ import AppKit
 public final class LineNumberGutterView: ThemeBackgroundView {
     public override var themeBackgroundColor: NSColor { Theme.gutterBackground }
     public weak var textView: NSTextView?
-    private var digitCount: Int = 1
+    static let minimumWidth: CGFloat = 48
+
+    var requiredWidth: CGFloat {
+        guard let text = textView?.string else { return Self.minimumWidth }
+        let lineCount = text.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        let digitSize = ("0" as NSString).size(withAttributes: [.font: Theme.gutterFont]).width
+        return max(Self.minimumWidth, ceil(CGFloat(String(lineCount).count) * digitSize) + 16)
+    }
 
     public override var isFlipped: Bool { true }
 
@@ -17,21 +24,6 @@ public final class LineNumberGutterView: ThemeBackgroundView {
 
     public required init?(coder: NSCoder) {
         super.init(coder: coder)
-    }
-
-    public func updateWidth() {
-        guard let text = textView?.string else { return }
-        let lineCount = text.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
-        let digits = max(3, "\(lineCount)".count)
-        if digits != digitCount {
-            digitCount = digits
-            let charWidth: CGFloat = 7.5
-            let newWidth = max(36.0, CGFloat(digits) * charWidth + 18.0)
-            if frame.width != newWidth {
-                frame.size.width = newWidth
-                needsDisplay = true
-            }
-        }
     }
 
     public override func draw(_ dirtyRect: NSRect) {
@@ -57,18 +49,20 @@ public final class LineNumberGutterView: ThemeBackgroundView {
         borderPath.lineWidth = 1.0
         borderPath.stroke()
 
-        let visibleRect = scrollView.contentView.bounds
+        let visibleRect = scrollView.contentView.bounds.offsetBy(
+            dx: -textView.textContainerOrigin.x, dy: -textView.textContainerOrigin.y)
         let glyphRange = layoutManager.glyphRange(forBoundingRect: visibleRect, in: textContainer)
         let textNSString = textView.string as NSString
 
-        guard glyphRange.length > 0 && glyphRange.location != NSNotFound else { return }
+        guard glyphRange.location != NSNotFound else { return }
 
         // Find active line number
         let selectedRange = textView.selectedRange()
         let activeLineNumber: Int
         if selectedRange.location != NSNotFound && selectedRange.location <= textNSString.length {
             var activeLine = 1
-            textNSString.enumerateSubstrings(in: NSRange(location: 0, length: selectedRange.location), options: [.byLines, .substringNotRequired]) { _, _, _, _ in
+            let start = textNSString.lineRange(for: NSRange(location: selectedRange.location, length: 0)).location
+            textNSString.enumerateSubstrings(in: NSRange(location: 0, length: start), options: [.byLines, .substringNotRequired]) { _, _, _, _ in
                 activeLine += 1
             }
             activeLineNumber = activeLine
@@ -93,6 +87,17 @@ public final class LineNumberGutterView: ThemeBackgroundView {
             .foregroundColor: Theme.foreground
         ]
 
+        func drawNumber(_ number: Int, in rect: NSRect) {
+            let numberString = String(number) as NSString
+            let attrs = number == activeLineNumber ? activeAttrs : normalAttrs
+            let size = numberString.size(withAttributes: attrs)
+            let y = rect.midY - size.height / 2 - visibleRect.minY
+            let x = bounds.width - size.width - 8
+            if y >= bounds.minY - size.height && y <= bounds.maxY {
+                numberString.draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
+            }
+        }
+
         var glyphIndex = glyphRange.location
         while glyphIndex < NSMaxRange(glyphRange) {
             var lineRange = NSRange()
@@ -101,21 +106,18 @@ public final class LineNumberGutterView: ThemeBackgroundView {
 
             // Draw line number at the start of actual lines (not wrapped continuations)
             if charIndex == 0 || textNSString.character(at: charIndex - 1) == 0x0A {
-                let isActive = lineNumber == activeLineNumber
-                let numStr = "\(lineNumber)"
-                let attrs = isActive ? activeAttrs : normalAttrs
-                let size = (numStr as NSString).size(withAttributes: attrs)
-
-                let y = rect.minY + (rect.height - size.height) / 2.0 - visibleRect.minY + textView.textContainerInset.height
-                let x = bounds.width - size.width - 8.0
-
-                if y >= bounds.minY - size.height && y <= bounds.maxY {
-                    (numStr as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
-                }
+                drawNumber(lineNumber, in: rect)
                 lineNumber += 1
             }
 
             glyphIndex = NSMaxRange(lineRange)
+        }
+
+        // TextKit reserves a line fragment without a glyph for a trailing newline.
+        if layoutManager.extraLineFragmentTextContainer == textContainer {
+            if textNSString.length == 0 || textNSString.character(at: textNSString.length - 1) == 0x0A {
+                drawNumber(lineNumber, in: layoutManager.extraLineFragmentRect)
+            }
         }
     }
 }
