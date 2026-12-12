@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   release:
-    name: Build & Publish Release
+    name: Build & Stage Release
     runs-on: macos-26
 
     steps:
@@ -91,10 +91,11 @@ jobs:
           Verify downloads using the published `SHA256SUMS.txt` manifest.
           EOF
 
-      - name: Publish GitHub Release
+      - name: Stage GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: "QuickPad ${{ github.ref_name }}"
           body_path: release_notes.md
           files: dist/*
           fail_on_unmatched_files: true
+          draft: true

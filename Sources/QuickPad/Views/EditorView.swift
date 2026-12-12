@@ -69,7 +69,7 @@ public final class EditorView: ThemeBackgroundView, NSTextViewDelegate, FindBarD
         textView.font = Theme.editorFont
         textView.textColor = Theme.foreground
         textView.backgroundColor = Theme.background
-        textView.insertionPointColor = Theme.signalOrange
+        textView.insertionPointColor = Theme.editorInk
         textView.textContainerInset = NSSize(width: 11, height: 12)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.minimumLineHeight = 20

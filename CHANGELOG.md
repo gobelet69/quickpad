@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 — 2026-12-12
+
+- Redesigned the editor, tab bar, and previews around native macOS controls.
+- The active tab is indicated by its background. A neutral dot marks unsaved edits and clears after saving.
+- The cursor adapts to light and dark mode.
+- Added the new macOS app icon with light and dark variants.
+
 ## 1.1.1 — 2026-11-18
 
 - Keep Find and Replace controls usable in narrow editor panes.

@@ -78,7 +78,7 @@ public final class TabBarView: ThemeBackgroundView {
         for (index, tab) in tabs.enumerated() {
             let isActive = index == activeIndex
             let titleWidth = (tab.title as NSString).size(withAttributes: [.font: Theme.uiBoldFont]).width
-            let extras: CGFloat = (tab.isModified || isActive) ? 56 : 40
+            let extras: CGFloat = tab.isModified ? 56 : 40
             let tabWidth = min(180, ceil(titleWidth) + extras)
 
             let tabView = TabItemView(
@@ -155,7 +155,7 @@ private final class TabItemView: NSView {
             .foregroundColor: isActive ? Theme.foreground : Theme.textMuted
         ])
         selectButton.cell?.lineBreakMode = .byTruncatingTail
-        let labelStart: CGFloat = (isActive || isModified) ? 24 : 12
+        let labelStart: CGFloat = isModified ? 24 : 12
         selectButton.frame = NSRect(x: labelStart, y: 0, width: frame.width - labelStart - 24, height: frame.height)
         selectButton.setAccessibilityRole(.radioButton)
         selectButton.setAccessibilityLabel(title)
@@ -236,8 +236,8 @@ private final class TabItemView: NSView {
             path.stroke()
         }
 
-        if isActive || isModified {
-            (isModified ? Theme.signalOrange : Theme.activeIndicator).setFill()
+        if isModified {
+            Theme.editorInk.setFill()
             NSBezierPath(ovalIn: NSRect(x: 12, y: bounds.midY - 3, width: 6, height: 6)).fill()
         }
     }

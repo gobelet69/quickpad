@@ -13,7 +13,7 @@ public enum Theme {
         }
     }
 
-    static let signalOrange = color(0xFF7838)
+    static let editorInk = adaptive(light: 0x000000, dark: 0xFFFFFF)
     static let activeIndicator = adaptive(light: 0x082F35, dark: 0x8EB1B8)
     static let activeTab = adaptive(light: 0xFFFFFF, dark: 0x282C31)
     static let tabHover = adaptive(light: 0xDDE1E6, dark: 0x282C31)

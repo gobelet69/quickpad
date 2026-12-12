@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP="QuickPad"
-BUNDLE="${APP}.app"
+BUNDLE="${APP_BUNDLE:-${APP}.app}"
 BUILD_CONFIG="${1:-release}"
 UNIVERSAL="${UNIVERSAL:-0}"
 
@@ -43,7 +43,24 @@ mkdir -p "${BUNDLE}/Contents/Resources"
 cp "${OUTPUT_BIN}" "${BUNDLE}/Contents/MacOS/${APP}"
 chmod +x "${BUNDLE}/Contents/MacOS/${APP}"
 
-if [ -f "Resources/AppIcon.icns" ]; then
+# Icon Composer is available with the macOS 26 SDK and later.
+# Older toolchains still package the checked-in default rendition.
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+ICON_NAME=""
+if [ "${SDK_VERSION%%.*}" -ge 26 ]; then
+    ICON_OUTPUT="${BUILD_STAGE}/icon"
+    mkdir -p "$ICON_OUTPUT"
+    xcrun actool "$(pwd -P)/Resources/AppIcon.icon" --compile "$ICON_OUTPUT" --platform macosx \
+        --minimum-deployment-target 13.0 --app-icon AppIcon \
+        --output-partial-info-plist "$ICON_OUTPUT/partial.plist" \
+        --output-format human-readable-text --warnings --errors
+    test -s "$ICON_OUTPUT/Assets.car" && test -s "$ICON_OUTPUT/AppIcon.icns" || {
+        echo "Icon Composer output is incomplete" >&2
+        exit 1
+    }
+    cp "$ICON_OUTPUT/Assets.car" "$ICON_OUTPUT/AppIcon.icns" "${BUNDLE}/Contents/Resources/"
+    ICON_NAME="AppIcon"
+else
     cp "Resources/AppIcon.icns" "${BUNDLE}/Contents/Resources/AppIcon.icns"
 fi
 
@@ -69,9 +86,9 @@ cat > "${BUNDLE}/Contents/Info.plist" << 'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.1</string>
+    <string>1.2.0</string>
     <key>CFBundleVersion</key>
-    <string>4</string>
+    <string>5</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
@@ -98,6 +115,10 @@ cat > "${BUNDLE}/Contents/Info.plist" << 'PLIST'
 </dict>
 </plist>
 PLIST
+
+if [ -n "$ICON_NAME" ]; then
+    /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string $ICON_NAME" "${BUNDLE}/Contents/Info.plist"
+fi
 
 echo "▸ Stripping extended attributes and signing ${BUNDLE}…"
 xattr -cr "${BUNDLE}"

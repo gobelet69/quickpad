@@ -90,10 +90,10 @@ $$\text{Performance} > \text{Reliability} > \text{Simplicity} > \text{Usability}
 
 ## 6. Installation Instructions
 
-Version **1.1.1** improves compact Find and Replace layouts, tab accessibility and keyboard navigation, and updates colours when the macOS appearance changes. See [CHANGELOG.md](CHANGELOG.md).
+Version **1.2.0** redesigns the editor and clarifies which tabs have unsaved edits. See [CHANGELOG.md](CHANGELOG.md).
 
 1. Download the latest Universal DMG from the **[GitHub Releases](https://github.com/gobelet69/quickpad/releases/latest)** page:
-   - `QuickPad-1.1.1-universal.dmg`
+   - `QuickPad-1.2.0-universal.dmg`
 2. Open the downloaded `.dmg` disk image.
 3. Drag **QuickPad.app** into your `/Applications` directory.
 4. Launch **QuickPad** from Spotlight or `/Applications`.
@@ -196,7 +196,7 @@ The Markdown renderer supports standard GitHub Flavored Markdown syntax includin
 ## 12. Download and Releases
 
 - **Releases**: [Download from GitHub](https://github.com/gobelet69/quickpad/releases).
-- **Artifact**: `QuickPad-1.1.1-universal.dmg`.
+- **Artifact**: `QuickPad-1.2.0-universal.dmg`.
 
 ---
 
