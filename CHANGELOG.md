@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 — 2026-12-13
+
+- Centred the compact toolbar and its native window buttons in both appearances.
+- Refined the sidebar, Find and editor controls, with a matching pressed shape for each group.
+- Made modified tabs and the editor caret monochrome.
+
 ## 1.2.0 — 2026-12-12
 
 - Redesigned the editor, tab bar, and previews around native macOS controls.

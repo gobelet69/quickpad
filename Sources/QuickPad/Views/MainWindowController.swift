@@ -26,12 +26,11 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
     public convenience init() {
         let window = NSWindow(
             contentRect: NSRect(x: 100, y: 100, width: 960, height: 680),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = "QuickPad"
-        window.titlebarSeparatorStyle = .line
         window.minSize = NSSize(width: 580, height: 380)
         window.backgroundColor = Theme.background
         window.isReleasedWhenClosed = false
@@ -111,10 +110,8 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
         documentSidebar.onSelect = { [weak self] index in self?.switchToDocument(at: index) }
         shell.addSplitViewItem(sidebarItem)
         shell.addSplitViewItem(NSSplitViewItem(viewController: editorPane))
-        window.contentViewController = shell
-
         editorToolbar = EditorToolbar(editor: self)
-        editorToolbar.attach(to: window)
+        editorToolbar.attach(to: window, above: shell)
         window.registerForDraggedTypes([.fileURL])
 
         // Add initial empty untitled document if none exists
@@ -143,6 +140,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
         let title = currentDocument.map { "\($0.displayName) — QuickPad" } ?? "QuickPad"
         let isEdited = currentDocument?.isModified ?? false
         window?.title = title
+        editorToolbar.updateTitle(currentDocument?.displayName)
         window?.isDocumentEdited = isEdited
     }
 
@@ -393,6 +391,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
     func toggleDocumentSidebar() {
         let showSidebar = sidebarItem.isCollapsed
         sidebarItem.isCollapsed = !showSidebar
+        editorToolbar.updateSidebar(isVisible: showSidebar)
         tabBar.isHidden = showSidebar
         editorTopInset.constant = showSidebar ? 0 : TabBarView.height
         if showSidebar {

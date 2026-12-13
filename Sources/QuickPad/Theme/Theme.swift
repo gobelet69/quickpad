@@ -13,6 +13,12 @@ public enum Theme {
         }
     }
 
+    static let railBackground = adaptive(light: 0xF1F2F3, dark: 0x262728)
+    static let railBezel = adaptive(light: 0xFAFAFA, dark: 0x1E1F20)
+    static let railBorder = adaptive(light: 0xCACCCE, dark: 0x3A3B3D)
+    static let railSelected = adaptive(light: 0xFFFFFF, dark: 0x4A4B4D)
+    static let railHairline = adaptive(light: 0xD6D6D6, dark: 0x333333)
+
     static let editorInk = adaptive(light: 0x000000, dark: 0xFFFFFF)
     static let activeIndicator = adaptive(light: 0x082F35, dark: 0x8EB1B8)
     static let activeTab = adaptive(light: 0xFFFFFF, dark: 0x282C31)
