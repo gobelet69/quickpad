@@ -124,7 +124,11 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
     }
 
     public func switchToDocument(at index: Int) {
-        guard index >= 0 && index < documents.count else { return }
+        _ = activateDocument(at: index)
+    }
+
+    private func activateDocument(at index: Int) -> Bool {
+        guard documents.indices.contains(index) else { return false }
         activeIndex = index
         let doc = documents[index]
         splitVC.document = doc
@@ -133,7 +137,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
         updateWindowTitle()
         updateStatusBar()
         window?.makeFirstResponder(splitVC.editorView.textView)
-        _ = persistSession(showError: false)
+        return persistSession(showError: false)
     }
 
     public func updateWindowTitle() {
@@ -199,15 +203,17 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, T
             do {
                 let doc = try Document.open(url: url)
                 // If only document is untitled and clean, replace it
+                let index: Int
                 if documents.count == 1 && documents[0].fileURL == nil && !documents[0].isModified && documents[0].content.isEmpty {
                     documents[0] = doc
-                    switchToDocument(at: 0)
+                    index = 0
                 } else {
                     documents.append(doc)
-                    switchToDocument(at: documents.count - 1)
+                    index = documents.count - 1
                 }
+                let sessionSaved = activateDocument(at: index)
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
-                _ = self.persistSession()
+                if !sessionSaved { _ = persistSession() }
             } catch {
                 let alert = NSAlert()
                 alert.messageText = "Cannot Open File"

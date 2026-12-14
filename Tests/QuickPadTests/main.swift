@@ -76,6 +76,10 @@ assertEqual(LineEnding.detect(in: win), .crlf)
 assertEqual(LineEnding.detect(in: mac), .cr)
 assertEqual(LineEnding.crlf.normalize(text: unix), win)
 assertEqual(LineEnding.lf.normalize(text: win), unix)
+assertEqual(LineEnding.detect(in: "e\u{301}\r\n📄\n"), .crlf, "CRLF wins a mixed-ending tie")
+assertEqual(LineEnding.detect(in: String(repeating: "text\n", count: 1001) + String(repeating: "text\r", count: 1200)),
+            .lf, "Preserve the existing sampling cutoff")
+assertEqual(LineEnding.detect(in: "Unicode separators: \u{2028}\u{2029}"), .lf)
 
 // 2. CSV Parser Tests
 print("  • Testing CSV / TSV Parsing...")
@@ -181,6 +185,49 @@ do {
 }
 assertTrue(caughtError, "Binary document write should be safely blocked")
 
+// A failed Save As must leave the edited document bound to its original file.
+let saveAsSource = FileManager.default.temporaryDirectory.appendingPathComponent("quickpad-save-as-\(UUID().uuidString).txt")
+try! docContent.write(to: saveAsSource, atomically: true, encoding: .utf8)
+let saveAsDoc = try! Document.open(url: saveAsSource)
+let originalModificationDate = saveAsDoc.fileModificationDate
+let originalEncodingName = saveAsDoc.encodingName
+let originalLanguage = saveAsDoc.language
+saveAsDoc.content = "edited draft"
+let unavailableDestination = saveAsSource.deletingLastPathComponent()
+    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    .appendingPathComponent("redirect.json")
+var rejectedSaveAs = false
+do {
+    try saveAsDoc.save(to: unavailableDestination, encoding: .utf16LittleEndian)
+} catch {
+    rejectedSaveAs = true
+}
+assertTrue(rejectedSaveAs, "Save As should fail if the destination folder is missing")
+assertEqual(saveAsDoc.fileURL, saveAsSource)
+assertEqual(saveAsDoc.language, originalLanguage)
+assertEqual(saveAsDoc.encoding, .utf8)
+assertEqual(saveAsDoc.encodingName, originalEncodingName)
+assertEqual(saveAsDoc.fileModificationDate, originalModificationDate)
+assertEqual(saveAsDoc.savedContent, docContent)
+assertTrue(saveAsDoc.isModified)
+assertEqual(try! String(contentsOf: saveAsSource, encoding: .utf8), docContent)
+do {
+    try saveAsDoc.save()
+    assertEqual(try String(contentsOf: saveAsSource, encoding: .utf8), "edited draft")
+} catch {
+    assertTrue(false, "A regular save after a failed Save As should still work")
+}
+let savedCopy = saveAsSource.deletingPathExtension().appendingPathExtension("json")
+try! saveAsDoc.save(to: savedCopy, encoding: .utf16LittleEndian)
+assertEqual(saveAsDoc.fileURL, savedCopy)
+assertEqual(saveAsDoc.language, .json)
+assertEqual(saveAsDoc.encoding, .utf16LittleEndian)
+assertEqual(saveAsDoc.encodingName, "Custom")
+assertFalse(saveAsDoc.isModified)
+assertEqual(try! String(contentsOf: savedCopy, encoding: .utf16LittleEndian), "edited draft")
+try? FileManager.default.removeItem(at: savedCopy)
+try? FileManager.default.removeItem(at: saveAsSource)
+
 // Verify MASTER directory safety protection (including case variations and relative paths)
 let homeURL = FileManager.default.homeDirectoryForCurrentUser
 let masterProtectedURL = homeURL.appendingPathComponent("Documents/MASTER/forbidden.txt")
@@ -226,6 +273,35 @@ try! "external change".write(to: tempFile, atomically: true, encoding: .utf8)
 let conflicted = try! sessionStore.load()!
 assertTrue(conflicted.documents[1].recoveryDiskConflict)
 assertEqual(conflicted.documents[1].content, "unsaved edit")
+
+// Exercise recovery failures using only the isolated test profile.
+let manager = FileManager.default
+let sessionURL = sessionStore.url
+let goodRecovery = try! Data(contentsOf: sessionURL)
+let sessionPermissions = try! manager.attributesOfItem(atPath: sessionURL.path)[.posixPermissions] as? NSNumber
+assertEqual(sessionPermissions?.intValue, 0o600, "Recovery files should be private")
+try! manager.setAttributes([.posixPermissions: 0o500], ofItemAtPath: sessionDir.path)
+if !manager.isWritableFile(atPath: sessionDir.path) {
+    var denied = false
+    do {
+        try sessionStore.save(documents: [Document(content: "replacement")], activeIndex: 0)
+    } catch {
+        denied = true
+    }
+    assertTrue(denied, "An unwritable recovery directory must reject an atomic replacement")
+    assertEqual(try! Data(contentsOf: sessionURL), goodRecovery)
+}
+try! manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: sessionDir.path)
+let corruptRecovery = Data("invalid session JSON".utf8)
+try! corruptRecovery.write(to: sessionURL, options: .atomic)
+var rejectedCorruptSession = false
+do {
+    _ = try sessionStore.load()
+} catch {
+    rejectedCorruptSession = true
+}
+assertTrue(rejectedCorruptSession, "A corrupt session should fail to load without being replaced")
+assertEqual(try! Data(contentsOf: sessionURL), corruptRecovery)
 try? FileManager.default.removeItem(at: sessionDir)
 
 try? FileManager.default.removeItem(at: tempFile)
@@ -233,6 +309,22 @@ try? FileManager.default.removeItem(at: tempFile)
 // Exercise actual AppKit geometry rather than duplicating layout constants.
 print("  • Testing Compact Find Layout & Appearance...")
 let testApplication = NSApplication.shared
+
+let gutterTextView = NSTextView(frame: .zero)
+let widthProbe = LineNumberGutterView(textView: gutterTextView)
+for content in [
+    "e\u{301}\n👩🏽‍💻\r\nLast\r",
+    String(repeating: "α\n", count: 100_000),
+    String(repeating: "\r\n", count: 100_000),
+    String(repeating: "x\r\ny\n", count: 50_000),
+] {
+    gutterTextView.string = content
+    let lines = content.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+    let glyphWidth = ("0" as NSString).size(withAttributes: [.font: Theme.gutterFont]).width
+    let expected = max(LineNumberGutterView.minimumWidth, ceil(CGFloat(String(lines).count) * glyphWidth) + 16)
+    assertEqual(widthProbe.requiredWidth, expected, "Gutter width must match the existing grapheme-based count")
+}
+
 for width: CGFloat in [580, 280] {
     let bar = FindBarView(frame: NSRect(x: 0, y: 0, width: width, height: 120))
     bar.layoutSubtreeIfNeeded()

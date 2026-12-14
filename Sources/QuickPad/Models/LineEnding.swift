@@ -18,13 +18,22 @@ public enum LineEnding: String, CaseIterable, Sendable {
         var lfCount = 0
         var crCount = 0
 
-        for char in string {
-            if char == "\r\n" {
-                crlfCount += 1
-            } else if char == "\n" {
+        var bytes = string.utf8.makeIterator()
+        var next = bytes.next()
+        while let byte = next {
+            next = bytes.next()
+            switch byte {
+            case 0x0D:
+                if next == 0x0A {
+                    crlfCount += 1
+                    next = bytes.next()
+                } else {
+                    crCount += 1
+                }
+            case 0x0A:
                 lfCount += 1
-            } else if char == "\r" {
-                crCount += 1
+            default:
+                break
             }
             if crlfCount + lfCount + crCount > 1000 { break }
         }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2 — 2026-12-14
+
+- Reduce repeated line-number work when opening and editing large text files.
+- Write recovery data once on a successful open and retry if that write fails.
+- Keep the current file, encoding, and unsaved draft if Save As fails.
+
 ## 1.2.1 — 2026-12-13
 
 - Centred the compact toolbar and its native window buttons in both appearances.

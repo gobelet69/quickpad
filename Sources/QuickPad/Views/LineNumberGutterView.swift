@@ -7,7 +7,13 @@ public final class LineNumberGutterView: ThemeBackgroundView {
 
     var requiredWidth: CGFloat {
         guard let text = textView?.string else { return Self.minimumWidth }
-        let lineCount = text.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        // Preserve the width of the previous Character count, where CRLF is one grapheme.
+        var lineCount = 1
+        var previous: UInt8 = 0
+        for byte in text.utf8 {
+            if byte == 0x0A && previous != 0x0D { lineCount += 1 }
+            previous = byte
+        }
         let digitSize = ("0" as NSString).size(withAttributes: [.font: Theme.gutterFont]).width
         return max(Self.minimumWidth, ceil(CGFloat(String(lineCount).count) * digitSize) + 16)
     }

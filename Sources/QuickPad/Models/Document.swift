@@ -124,6 +124,28 @@ public final class Document {
         guard let url = fileURL else {
             throw NSError(domain: "QuickPad", code: 400, userInfo: [NSLocalizedDescriptionKey: "No file URL specified for save"])
         }
+        try write(to: url, encoding: encoding, encodingName: encodingName)
+        markSaved()
+    }
+
+    public func save(to url: URL, encoding: String.Encoding? = nil) throws {
+        let destinationEncodingName: String
+        if let encoding {
+            destinationEncodingName = encoding == .utf8 ? (hasBOM ? "UTF-8 with BOM" : "UTF-8") : "Custom"
+        } else {
+            destinationEncodingName = encodingName
+        }
+        let destinationEncoding = encoding ?? self.encoding
+        try write(to: url, encoding: destinationEncoding, encodingName: destinationEncodingName)
+
+        fileURL = url
+        language = Language.detect(for: url)
+        self.encoding = destinationEncoding
+        encodingName = destinationEncodingName
+        markSaved()
+    }
+
+    private func write(to url: URL, encoding: String.Encoding, encodingName: String) throws {
         guard !Self.isProtectedDirectory(url: url) else {
             throw NSError(domain: "QuickPad", code: 403, userInfo: [NSLocalizedDescriptionKey: "Protected Directory: Saving directly into /Documents/MASTER is strictly forbidden."])
         }
@@ -140,17 +162,6 @@ public final class Document {
 
         // Safe atomic write
         try data.write(to: url, options: .atomic)
-        markSaved()
-    }
-
-    public func save(to url: URL, encoding: String.Encoding? = nil) throws {
-        self.fileURL = url
-        self.language = Language.detect(for: url)
-        if let enc = encoding {
-            self.encoding = enc
-            self.encodingName = enc == .utf8 ? (hasBOM ? "UTF-8 with BOM" : "UTF-8") : "Custom"
-        }
-        try save()
     }
 
     public static func isProtectedDirectory(url: URL) -> Bool {
